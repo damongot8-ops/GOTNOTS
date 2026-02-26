@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>NoteSphere</title>
+
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+<style>
+
+body{
+font-family:sans-serif;
+background:#f3f4f6;
+}
+
+.card{
+background:white;
+border-radius:20px;
+padding:20px;
+box-shadow:0 4px 15px rgba(0,0,0,0.05);
+}
+
+</style>
+
+</head>
+
+<body class="p-4 max-w-xl mx-auto">
+
+<h1 class="text-3xl font-bold mb-4">NoteSphere</h1>
+
+<!-- LOGIN -->
+
+<div id="login-box" class="card mb-6">
+
+<input id="username-input"
+class="w-full p-3 border rounded mb-3"
+placeholder="username">
+
+<button onclick="login()"
+class="bg-black text-white w-full p-3 rounded">
+Login
+</button>
+
+</div>
+
+<!-- USER -->
+
+<div id="app" style="display:none">
+
+<div class="mb-4 font-bold">
+User: <span id="user-display"></span>
+</div>
+
+<!-- NOTE -->
+
+<div class="card mb-6">
+
+<input id="note-title"
+class="w-full p-3 border rounded mb-3"
+placeholder="Note title">
+
+<textarea id="note-content"
+class="w-full p-3 border rounded mb-3"
+placeholder="Write note..."></textarea>
+
+<input id="note-image"
+class="w-full p-3 border rounded mb-3"
+placeholder="Image URL">
+
+<div class="flex gap-2">
+
+<button onclick="togglePrivacy()"
+id="privacy-btn"
+class="border p-3 rounded">
+Private
+</button>
+
+<button onclick="saveNote()"
+class="bg-black text-white p-3 rounded flex-1">
+Save
+</button>
+
+</div>
+
+</div>
+
+<!-- ROOM -->
+
+<div class="card mb-6">
+
+<div class="flex gap-2">
+
+<button onclick="setRoom('create')"
+class="border p-3 rounded flex-1">
+Create Room
+</button>
+
+<button onclick="setRoom('join')"
+class="border p-3 rounded flex-1">
+Join Room
+</button>
+
+</div>
+
+<div id="room-display"
+class="text-sm text-orange-500 mt-2"></div>
+
+</div>
+
+<!-- FILTER -->
+
+<div class="flex gap-2 mb-6">
+
+<button onclick="fetchNotes('all')" class="border p-2 rounded flex-1">All</button>
+
+<button onclick="fetchNotes('private')" class="border p-2 rounded flex-1">Private</button>
+
+<button onclick="fetchNotes('public')" class="border p-2 rounded flex-1">Public</button>
+
+<button onclick="fetchNotes('rooms')" class="border p-2 rounded flex-1">Room</button>
+
+</div>
+
+<!-- NOTES -->
+
+<div id="notes-list" class="space-y-4"></div>
+
+</div>
+
+<script>
+
+const SUPABASE_URL = "https://dgrikztmdcwidviyhbjt.supabase.co"
+
+const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRncmlrenRtZGN3aWR2aXloYmp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzIxMTMxODgsImV4cCI6MjA4NzY4OTE4OH0.OyP14--JxYjtLyjcLg3n4jVGSC-mQ6t76v5FmPTeSFg"
+
+const client = supabase.createClient(SUPABASE_URL,SUPABASE_KEY)
+
+let currentUser=""
+let isPublic=false
+let currentRoom=null
+
+function login(){
+
+let user=document.getElementById("username-input").value
+
+if(!user)return alert("ใส่ username")
+
+currentUser=user
+
+document.getElementById("user-display").innerText=user
+
+document.getElementById("login-box").style.display="none"
+
+document.getElementById("app").style.display="block"
+
+fetchNotes("all")
+
+}
+
+function togglePrivacy(){
+
+isPublic=!isPublic
+
+document.getElementById("privacy-btn").innerText=isPublic?"Public":"Private"
+
+}
+
+async function saveNote(){
+
+let title=document.getElementById("note-title").value
+let content=document.getElementById("note-content").value
+let image=document.getElementById("note-image").value
+
+if(!title)return alert("ต้องใส่ title")
+
+let {error}=await client.from("notes").insert([
+{
+title:title,
+content:content,
+image_url:image,
+is_public:isPublic,
+author:currentUser,
+room_id:currentRoom,
+created_at:new Date()
+}
+])
+
+if(error){
+
+alert(error.message)
+
+}else{
+
+document.getElementById("note-title").value=""
+document.getElementById("note-content").value=""
+document.getElementById("note-image").value=""
+
+fetchNotes("all")
+
+}
+
+}
+
+function setRoom(type){
+
+let id=prompt(type==="create"?"ตั้งรหัสห้อง":"ใส่รหัสห้อง")
+
+if(!id)return
+
+currentRoom=id
+
+document.getElementById("room-display").innerText="Room: "+id
+
+fetchNotes("rooms")
+
+}
+
+async function fetchNotes(mode){
+
+let query=client.from("notes").select("*")
+
+if(mode==="public"){
+
+query=query.eq("is_public",true)
+
+}
+
+else if(mode==="private"){
+
+query=query.eq("author",currentUser).eq("is_public",false)
+
+}
+
+else if(mode==="rooms"){
+
+query=query.eq("room_id",currentRoom)
+
+}
+
+else{
+
+query=query.or(`is_public.eq.true,author.eq.${currentUser}`)
+
+}
+
+let {data,error}=await query.order("created_at",{ascending:false})
+
+if(error)return alert(error.message)
+
+let list=document.getElementById("notes-list")
+
+list.innerHTML=""
+
+data.forEach(n=>{
+
+list.innerHTML+=`
+
+<div class="card">
+
+<h3 class="font-bold text-lg">${n.title}</h3>
+
+${n.image_url?`<img src="${n.image_url}" class="my-2 rounded">`:""}
+
+<p>${n.content}</p>
+
+<div class="text-xs text-gray-400 mt-2">
+
+@${n.author}
+${n.room_id?" | Room:"+n.room_id:""}
+
+</div>
+
+</div>
+
+`
+
+})
+
+}
+
+</script>
+
+</body>
+</html>
